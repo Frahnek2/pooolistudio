@@ -1,0 +1,75 @@
+import { Gamepad2, Image, Sunrise, Zap, Printer } from 'lucide-react';
+import { cn } from '../lib/utils';
+
+interface TabItem {
+  key: string;
+  label: string;
+  icon: React.ElementType;
+}
+
+const TABS: TabItem[] = [
+  { key: 'puzzles', label: 'Puzzles', icon: Gamepad2 },
+  { key: 'files', label: 'Files & Images', icon: Image },
+  { key: 'briefing', label: 'Morning Briefing', icon: Sunrise },
+  { key: 'automation', label: 'Automation Export', icon: Zap },
+];
+
+interface SidebarProps {
+  selected: string;
+  onSelect: (key: string) => void;
+}
+
+export function Sidebar({ selected, onSelect }: SidebarProps) {
+  return (
+    <aside
+      className="hidden md:flex md:flex-col w-72 border-r border-slate-border bg-slate-deep z-20 flex-shrink-0"
+    >
+      <div className="p-4 border-b border-slate-border">
+        <div className="flex items-center gap-2">
+          <Printer className="h-5 w-5 text-slate-400" aria-hidden="true" />
+          <span className="font-bold text-sm text-slate-200 tracking-tight">
+            PoooliStudio
+          </span>
+        </div>
+        <p className="mt-1 text-xs text-slate-500">Control Center</p>
+      </div>
+
+      <nav className="flex-1 p-3 space-y-0.5" aria-label="Navigation tabs">
+        {TABS.map((tab) => {
+          const active = selected === tab.key;
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.key}
+              onClick={() => onSelect(tab.key)}
+              className={cn(
+                'w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all',
+                active
+                  ? 'bg-accent/10 text-accent border border-accent/20 shadow-sm'
+                  : 'text-slate-400 hover:bg-slate-panel/50 hover:text-slate-200',
+              )}
+              aria-pressed={active}
+            >
+              <Icon className="h-5 w-5" aria-hidden="true" />
+              {tab.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="p-4 border-t border-slate-border">
+        <div
+          className="flex items-center gap-2.5 px-3 py-3 rounded-lg border border-slate-border bg-slate-panel/50"
+        >
+          <span
+            className="h-2 w-2 rounded-full bg-status-ok"
+            aria-hidden="true"
+          />
+          <span className="text-xs font-medium text-slate-300">
+            Printer: Standby
+          </span>
+        </div>
+      </div>
+    </aside>
+  );
+}
