@@ -5,6 +5,9 @@
  * logs them to the debug console so the exact write characteristic can be
  * identified. Modular chunked send with inter-chunk delay to avoid BLE buffer
  * overflow.
+ *
+ * Includes Chrome-on-Linux specific diagnostics since Web Bluetooth on Linux
+ * requires BlueZ running and can be gated behind chrome://flags.
  */
 
 export type ConnStatus = 'disconnected' | 'connecting' | 'connected';
@@ -17,17 +20,39 @@ export interface BLELogEntry {
 
 /**
  * Reports whether Web Bluetooth is available in the current browsing context.
- * Only checks for the existence of navigator.bluetooth; the actual
- * requestDevice() call will enforce secure-context and permission requirements
- * and surface the real error if it fails.
+ * Performs deeper checks than just `navigator.bluetooth` existence so we can
+ * give Chrome-on-Linux users actionable hints.
  */
-export function isWebBluetoothAvailable(): { available: boolean; hint?: string } {
+export function isWebBluetoothAvailable(): {
+  available: boolean;
+  hint?: string;
+  detail?: string;
+} {
   if (typeof navigator === 'undefined' || !('bluetooth' in navigator)) {
     return {
       available: false,
-      hint: 'Your browser does not support Web Bluetooth. Use Chrome or Edge on desktop or Android.',
+      hint:
+        'Your browser does not expose Web Bluetooth. Use Chrome or Edge on desktop or Android.',
+      detail: 'navigator.bluetooth is undefined.',
     };
   }
+
+  // On Linux, Chrome exposes navigator.bluetooth only when BlueZ is active and
+  // the feature is enabled. We can't probe further without calling requestDevice,
+  // but we can note the platform.
+  const ua = typeof navigator.userAgent === 'string' ? navigator.userAgent : '';
+  const isLinux = ua.includes('Linux') && !ua.includes('Android');
+  const isChrome = ua.includes('Chrome') && !ua.includes('Chromium');
+
+  if (isLinux && isChrome) {
+    return {
+      available: true,
+      hint:
+        'On Chrome for Linux, Web Bluetooth requires BlueZ to be running and may need chrome://flags/#enable-experimental-web-platform-features enabled.',
+      detail: 'Linux + Chrome detected.',
+    };
+  }
+
   return { available: true };
 }
 
@@ -63,6 +88,14 @@ class BluetoothManager {
     this.logs.push(entry);
     if (this.logs.length > LOG_LIMIT) {
       this.logs.shift();
+    }
+    // Also surface to browser console for easier debugging
+    if (level === 'error') {
+      console.error('[PoooliStudio BLE]', message);
+    } else if (level === 'warn') {
+      console.warn('[PoooliStudio BLE]', message);
+    } else {
+      console.info('[PoooliStudio BLE]', message);
     }
   }
 
@@ -112,15 +145,66 @@ class BluetoothManager {
     }
   }
 
+  /**
+   * Try requestDevice with acceptAllDevices first, then fall back to
+   * optionalServices-only if the browser rejects acceptAllDevices.
+   */
+  private async requestDeviceWithFallback(): Promise<BluetoothDevice> {
+    let lastErr: unknown = null;
+
+    // Attempt 1: acceptAllDevices + optionalServices
+    try {
+      this.addLog('info', 'Attempting device request (acceptAllDevices)...');
+      return await navigator.bluetooth!.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: COMMON_PRINTER_SERVICE_UUIDS,
+      });
+    } catch (err: unknown) {
+      lastErr = err;
+      this.addLog(
+        'warn',
+        `acceptAllDevices request failed: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+
+    // Attempt 2: optionalServices only (some Chrome/Linux builds dislike acceptAllDevices)
+    try {
+      this.addLog('info', 'Attempting device request (optionalServices only)...');
+      return await navigator.bluetooth!.requestDevice({
+        optionalServices: COMMON_PRINTER_SERVICE_UUIDS,
+      });
+    } catch (err: unknown) {
+      lastErr = err;
+      this.addLog(
+        'warn',
+        `optionalServices request failed: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+
+    throw lastErr;
+  }
+
   async connect(): Promise<void> {
     if (this.status === 'connecting') {
       return;
     }
+
+    // Pre-flight availability check with richer diagnostics.
+    const availability = isWebBluetoothAvailable();
+    if (!availability.available) {
+      const msg = `Web Bluetooth is not available in this browser. ${availability.hint ?? ''}`;
+      this.addLog('error', msg);
+      throw new Error(msg);
+    }
+
     if (!navigator.bluetooth) {
-      const info = isWebBluetoothAvailable();
-      throw new Error(
-        `Web Bluetooth is not available in this browser. ${info.hint ?? ''}`,
-      );
+      const msg = 'navigator.bluetooth is undefined at call time.';
+      this.addLog('error', msg);
+      throw new Error(msg);
     }
 
     this.setStatus('connecting');
@@ -128,13 +212,7 @@ class BluetoothManager {
     try {
       this.addLog('info', 'Requesting Bluetooth device...');
 
-      const device = await navigator.bluetooth.requestDevice({
-        // acceptAllDevices lets us pair with the PoooliPrint L1 even when its
-        // advertised service UUIDs are unknown; optionalServices hints common
-        // thermal printer / serial UUIDs for graceful filtering.
-        acceptAllDevices: true,
-        optionalServices: COMMON_PRINTER_SERVICE_UUIDS,
-      });
+      const device = await this.requestDeviceWithFallback();
 
       this.device = device;
       this.addLog(
@@ -168,7 +246,20 @@ class BluetoothManager {
       const message = err instanceof Error ? err.message : String(err);
       this.addLog('error', `Connection failed: ${message}`);
       this.setStatus('disconnected');
-      throw new Error(message);
+
+      // Chrome-on-Linux specific hints
+      let hint = '';
+      const ua = typeof navigator.userAgent === 'string' ? navigator.userAgent : '';
+      if (ua.includes('Linux') && !ua.includes('Android')) {
+        hint =
+          '\n\nChrome on Linux troubleshooting:\n' +
+          '1. Ensure Bluetooth is enabled in system settings.\n' +
+          '2. Ensure BlueZ is running: sudo systemctl status bluetooth\n' +
+          '3. In Chrome, visit chrome://flags/#enable-experimental-web-platform-features and enable it, then restart Chrome.\n' +
+          '4. If using a Flatpak/Snap Chrome, it may lack BlueZ access — use the native .deb build of Chrome instead.';
+      }
+
+      throw new Error(message + hint);
     }
   }
 
