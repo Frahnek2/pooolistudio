@@ -22,7 +22,7 @@ interface TabNavProps {
 export function TabNav({ selected, onSelect }: TabNavProps) {
   return (
     <div className="border-b border-slate-200 bg-bg/60 backdrop-blur-sm">
-      <div className="flex items-center gap-0.5 px-6 py-3 overflow-x-auto scrollbar-none">
+      <div className="flex items-center gap-0.5 px-3 py-2.5 overflow-x-auto scrollbar-none">
         {TABS.map((tab) => {
           const active = selected === tab.key;
           const Icon = tab.icon;
@@ -31,7 +31,7 @@ export function TabNav({ selected, onSelect }: TabNavProps) {
               key={tab.key}
               onClick={() => onSelect(tab.key)}
               className={cn(
-                'flex items-center gap-2 shrink-0 px-4 py-3 text-sm font-medium rounded-md border-b-2 transition-all',
+                'flex items-center gap-2 shrink-0 min-w-[110px] px-3 py-2.5 text-xs font-medium rounded-md border-b-2 transition-all',
                 active
                   ? 'border-accent text-accent bg-accent/5'
                   : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100',
@@ -39,7 +39,9 @@ export function TabNav({ selected, onSelect }: TabNavProps) {
               aria-pressed={active}
             >
               <Icon className="h-4 w-4" aria-hidden="true" />
-              {tab.label}
+              <span className={cn('whitespace-nowrap', active ? 'font-semibold' : 'font-normal')}>
+                {tab.label}
+              </span>
             </button>
           );
         })}

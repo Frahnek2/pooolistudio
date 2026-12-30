@@ -10,6 +10,9 @@ interface ReceiptPreviewProps {
 /**
  * Renders a realistic thermal paper receipt locked to exactly 384 px wide
  * (48 mm @ 200 DPI) with a subtle paper shadow and a jagged CSS tear edge.
+ *
+ * On mobile screens the receipt is CSS-scaled down to fit within the viewport
+ * while keeping the internal 384 px canvas resolution intact.
  */
 export function ReceiptPreview({ sourceCanvas, height, version }: ReceiptPreviewProps) {
   const preview = useRef<HTMLCanvasElement>(null);
@@ -89,18 +92,19 @@ export function ReceiptPreview({ sourceCanvas, height, version }: ReceiptPreview
 
   return (
     <div className="flex flex-col items-center pt-6 pb-10 gap-2">
-      <div className="receipt-wrap relative">
+      <div className="receipt-wrap relative w-full max-w-[384px]">
         <canvas
           ref={preview}
           width={384}
           height={dispH}
           className="receipt-sheet"
           aria-label="Thermal receipt preview"
+          style={{ width: '100%', height: 'auto' }}
         />
         <div className="receipt-tear" aria-hidden="true" />
         <div className="receipt-curl" aria-hidden="true" />
       </div>
-      <p className="text-[11px] text-muted tracking-wider uppercase leading-none">
+      <p className="text-[11px] text-muted tracking-wider uppercase leading-none text-center">
         384 px × {dispH} px · 48 mm @ 200 DPI
       </p>
     </div>

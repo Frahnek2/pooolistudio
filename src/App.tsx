@@ -4,6 +4,7 @@ import { thermalCanvas } from './lib/printerCanvas';
 import type { ConnStatus } from './lib/bluetooth';
 import type { JSX } from 'react';
 import { cn } from './lib/utils';
+import { getDeviceInfo } from './lib/device';
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
 import { ReceiptPreview } from './components/ReceiptPreview';
@@ -25,16 +26,30 @@ export default function App() {
   const [status, setStatus] = useState<ConnStatus>(bluetooth.getStatus());
   const [debugOpen, setDebugOpen] = useState(false);
   const [selectedTab, setSelectedTab] = useState('puzzles');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
     kind: 'info' | 'success' | 'error';
   } | null>(null);
+
+  const device = getDeviceInfo();
+  const isMobile = device.isMobile;
 
   // Keep React status in sync with the Bluetooth manager.
   useEffect(() => {
     const unsubscribe = bluetooth.onStatusChange(setStatus);
     return unsubscribe;
   }, []);
+
+  // Prevent body scroll when mobile sidebar is open
+  useEffect(() => {
+    if (sidebarOpen && isMobile) {
+      document.body.classList.add('no-scroll');
+    } else {
+      document.body.classList.remove('no-scroll');
+    }
+    return () => document.body.classList.remove('no-scroll');
+  }, [sidebarOpen, isMobile]);
 
   const showToast = useCallback(
     (message: string, kind: 'info' | 'success' | 'error' = 'info') => {
@@ -65,10 +80,7 @@ export default function App() {
         await bluetooth.sendBytes(bytes);
         showToast(`Sent ${bytes.length} bytes to printer`, 'success');
       } else {
-        showToast(
-          'Not connected — bytes prepared but not sent',
-          'error',
-        );
+        showToast('Not connected — bytes prepared but not sent', 'error');
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
@@ -91,10 +103,18 @@ export default function App() {
         onConnect={handleConnect}
         onTestPrint={handleTestPrint}
         onToggleDebug={() => setDebugOpen((open) => !open)}
+        onToggleSidebar={() => setSidebarOpen((open) => !open)}
+        isMobile={isMobile}
       />
 
       <div className="flex-1 flex overflow-hidden pt-[5rem]">
-        <Sidebar selected={selectedTab} onSelect={setSelectedTab} />
+        <Sidebar
+          selected={selectedTab}
+          onSelect={setSelectedTab}
+          isMobile={isMobile}
+          isOpen={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+        />
 
         <main className="flex-1 overflow-y-auto bg-bg">
           <div className="flex flex-col items-center pt-6">
@@ -125,7 +145,7 @@ export default function App() {
         </div>
       )}
 
-      <DebugConsole open={debugOpen} onClose={() => setDebugOpen(false)} />
+      <DebugConsole open={debugOpen} onClose={() => setDebugOpen(false)} isMobile={isMobile} />
     </div>
   );
 }

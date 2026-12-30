@@ -6,6 +6,7 @@ import { cn } from '../lib/utils';
 interface DebugConsoleProps {
   open: boolean;
   onClose: () => void;
+  isMobile?: boolean;
 }
 
 const LEVEL_STYLE: Record<string, string> = {
@@ -15,7 +16,7 @@ const LEVEL_STYLE: Record<string, string> = {
   error: 'text-status-err',
 };
 
-export function DebugConsole({ open, onClose }: DebugConsoleProps) {
+export function DebugConsole({ open, onClose, isMobile = false }: DebugConsoleProps) {
   const logs = bluetooth.getLogs();
   const logRef = useRef<HTMLDivElement>(null);
 
@@ -42,18 +43,21 @@ export function DebugConsole({ open, onClose }: DebugConsoleProps) {
 
   return (
     <div
-      className="fixed bottom-0 left-0 right-0 z-50 border-t border-slate-border bg-slate-deep/95 backdrop-blur-md flex flex-col"
+      className={cn(
+        'fixed bottom-0 left-0 right-0 z-50 border-t border-slate-border bg-slate-deep/95 backdrop-blur-md flex flex-col',
+        isMobile ? 'debug-console-mobile' : 'h-[220px]',
+      )}
       role="region"
       aria-label="BLE Debug Console"
     >
-      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-border">
+      <div className="flex items-center justify-between px-3 py-2.5 border-b border-slate-border">
         <div className="flex items-center gap-2">
           <Bug className="h-4 w-4 text-slate-400" aria-hidden="true" />
-          <span className="text-xs font-mono font-medium text-slate-300">
+          <span className={cn('text-xs font-mono font-medium text-slate-300', isMobile ? 'hidden sm:inline' : '')}>
             BLE Debug Console
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {logs.length > 0 && (
             <button
               onClick={onCopy}
@@ -82,25 +86,23 @@ export function DebugConsole({ open, onClose }: DebugConsoleProps) {
 
       <div
         ref={logRef}
-        className="h-[220px] overflow-y-auto p-3 font-mono text-xs space-y-1.5"
+        className="overflow-y-auto p-2 font-mono text-[10px] space-y-1"
       >
         {logs.length === 0 ? (
-          <div className="text-slate-600 italic">No events yet. Connect a printer to see GATT discovery logs here.</div>
+          <div className="text-slate-600 italic">
+            No events yet. Connect a printer to see GATT discovery logs here.
+          </div>
         ) : (
           logs.map((entry, i) => (
             <div
               key={i}
               className={cn(
-                'flex gap-2 break-all leading-relaxed',
+                'flex gap-1 break-all leading-relaxed',
                 LEVEL_STYLE[entry.level],
               )}
             >
-              <span className="text-slate-600 select-none">
-                [{entry.time}]
-              </span>
-              <span className="font-bold select-none w-16">
-                [{entry.level}]
-              </span>
+              <span className="text-slate-600 select-none">[{entry.time}]</span>
+              <span className="font-bold select-none w-[38px]">[{entry.level}]</span>
               <span className="text-slate-200 select-all">{entry.message}</span>
             </div>
           ))
